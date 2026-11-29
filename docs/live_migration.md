@@ -314,6 +314,13 @@ following parameters. Unless marked otherwise, they apply to
 - `preserve_source <on|off>`: \
   Keep the source VM in a paused state after migration completes. This is only
   supported with `memory_mode=memfds` and defaults to `off`.
+- `keep_vhost_user_backends <on|off>`: \
+  Keep the source VM's vhost-user backends that support the `DEVICE_STATE`
+  protocol feature connected until the migration completes, so the source VM
+  can resume with them if the migration fails. Use it when the destination
+  brings its own backends, for example on another host; by default the source
+  disconnects at the snapshot so the destination can connect to the same
+  backend. Not supported with `memory_mode=memfds`, and defaults to `off`.
 - `zone_updates <list of zone updates>` (`receive-migration`): \
   A list of updates to apply to memory zones on the receiver side. For example,
   this can be used to remap memory zones to another NUMA node. Each zone update
@@ -391,6 +398,12 @@ support for resume.
 If migration fails before the VM is transferred to the destination, Cloud
 Hypervisor makes every possible effort to resume the VM on the source and keep
 it usable.
+
+vhost-user backends disconnect from the source at the snapshot, so the
+destination can connect to them, which leaves a source VM that resumes without
+them. When the destination has its own backends, `keep_vhost_user_backends=on`
+keeps the source's connected until the migration completes, for backends that
+support the `DEVICE_STATE` protocol feature, such as virtiofsd.
 
 
 ## Version Compatibility

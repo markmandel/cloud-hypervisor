@@ -1034,6 +1034,8 @@ mod tests {
     use vmm_sys_util::tempdir::TempDir;
 
     use super::*;
+    use crate::VirtioCommon;
+    use crate::vhost_user::VhostUserCommon;
 
     fn test_handle(vu: Frontend) -> VhostUserHandle {
         VhostUserHandle {
@@ -1156,5 +1158,28 @@ mod tests {
         assert!(!handle.ready);
         // the bases must be kept for resume().
         assert_eq!(handle.vring_bases.as_ref().map(Vec::len), Some(2));
+    }
+
+    /// When asked to, the snapshot must keep a DEVICE_STATE backend, so the
+    /// source can resume if the migration fails. Otherwise the destination
+    /// connects to the same backend, so the snapshot drops it.
+    #[test]
+    fn snapshot_keeps_device_state_backend_when_asked() {
+        for keep_backends in [false, true] {
+            let dir = TempDir::new_with_prefix("/tmp/ch-vu-").unwrap();
+            let mut common = VhostUserCommon::new(VirtioCommon::new(false).unwrap());
+            common.vu = Some(Arc::new(Mutex::new(connected_handle(&dir))));
+
+            common.notify_started_migration(keep_backends).unwrap();
+            common.snapshot(&()).unwrap();
+            assert_eq!(
+                common.vu.is_some(),
+                keep_backends,
+                "keep_backends={keep_backends}"
+            );
+
+            common.notify_completed_migration().unwrap();
+            assert!(common.vu.is_none(), "keep_backends={keep_backends}");
+        }
     }
 }

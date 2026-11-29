@@ -572,6 +572,7 @@ pub struct VhostUserCommon {
     pub socket_path: String,
     pub vu_num_queues: u16,
     pub migration_started: bool,
+    keep_backend_on_migration: bool,
     pub server: bool,
     pub vring_bases: Option<Vec<u64>>,
     /// Indicates that the backend is no longer reachable. Shared with EPollHandler.
@@ -592,6 +593,7 @@ impl VhostUserCommon {
             socket_path: String::new(),
             vu_num_queues: 0,
             migration_started: false,
+            keep_backend_on_migration: false,
             server: false,
             vring_bases: None,
             disconnected: Arc::new(AtomicBool::new(false)),
@@ -861,7 +863,18 @@ impl VhostUserCommon {
     {
         let snapshot = Snapshot::new_from_state(state)?;
 
-        if self.migration_started {
+        // When the destination brings its own backend, one that transfers its
+        // state through DEVICE_STATE has it restored there, so the source
+        // keeps its connection until the migration completes. If it fails,
+        // resume() restarts the vrings from the bases saved in state().
+        // Otherwise the destination connects to this same backend.
+        let keep_backend = self.keep_backend_on_migration
+            && self
+                .vu
+                .as_ref()
+                .is_some_and(|vu| vu.lock().unwrap().supports_device_state());
+
+        if self.migration_started && !keep_backend {
             // Precopy migration may enable dirty logging.
             if self.dirty_logging {
                 self.saved_dirty_log = Some(self.dirty_log()?);
@@ -928,9 +941,10 @@ impl VhostUserCommon {
 
     pub fn notify_started_migration(
         &mut self,
-        _keep_backends: bool,
+        keep_backends: bool,
     ) -> result::Result<(), MigratableError> {
         self.migration_started = true;
+        self.keep_backend_on_migration = keep_backends;
         Ok(())
     }
 
@@ -951,6 +965,12 @@ impl VhostUserCommon {
                     "Error killing vhost-user thread: {e:?}"
                 ))
             })?;
+        }
+
+        // A backend kept across the snapshot still has its socket, which
+        // shutdown() would have removed then.
+        if self.vu.is_some() && self.server {
+            let _ = remove_file(&self.socket_path);
         }
 
         // Drop the vhost-user handler to avoid further calls to fail because

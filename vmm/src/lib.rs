@@ -1800,7 +1800,7 @@ impl Vmm {
         // Let every Migratable object know about the migration being started
         // unless the source VM must be preserved.
         if !send_data_migration.preserve_source {
-            vm.notify_started_migration(false)?;
+            vm.notify_started_migration(send_data_migration.keep_vhost_user_backends)?;
         }
 
         // Memory transfer

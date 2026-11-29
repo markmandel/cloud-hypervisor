@@ -606,6 +606,13 @@ pub struct VmSendMigrationData {
     /// [`MigrationMode::MemFDs`].
     #[serde(default)]
     pub preserve_source: bool,
+    /// Keep the source VM's vhost-user backends that transfer their state
+    /// with DEVICE_STATE connected until the migration completes, so the
+    /// source VM can resume with them if the migration fails. Only valid when
+    /// the destination brings its own backends, so not with
+    /// [`MigrationMode::MemFDs`].
+    #[serde(default)]
+    pub keep_vhost_user_backends: bool,
     /// The maximum downtime the migration aims for.
     ///
     /// Usually, on the order of a few hundred milliseconds.
@@ -638,7 +645,7 @@ pub struct VmSendMigrationData {
 impl VmSendMigrationData {
     pub const SYNTAX: &'static str = "VM send migration parameters \
         \"destination_url=<url>[,preserve_source=on|off,\
-        downtime_ms=<milliseconds>,timeout_s=<seconds>,\
+        keep_vhost_user_backends=on|off,downtime_ms=<milliseconds>,timeout_s=<seconds>,\
         timeout_strategy=cancel|ignore,connections=<amount>,\
         tls_dir=<path>,memory_mode=memfds|precopy|postcopy,\
         local=on|off (deprecated: use memory_mode=memfds)]\"";
@@ -667,6 +674,7 @@ impl VmSendMigrationData {
             .add("destination_url")
             .add("local")
             .add("preserve_source")
+            .add("keep_vhost_user_backends")
             .add("downtime_ms")
             .add("timeout_s")
             .add("timeout_strategy")
@@ -691,6 +699,11 @@ impl VmSendMigrationData {
             });
         let preserve_source = parser
             .convert::<Toggle>("preserve_source")
+            .map_err(VmSendMigrationConfigError::ParseError)?
+            .unwrap_or(Toggle(false))
+            .0;
+        let keep_vhost_user_backends = parser
+            .convert::<Toggle>("keep_vhost_user_backends")
             .map_err(VmSendMigrationConfigError::ParseError)?
             .unwrap_or(Toggle(false))
             .0;
@@ -745,6 +758,7 @@ impl VmSendMigrationData {
             destination_url,
             local,
             preserve_source,
+            keep_vhost_user_backends,
             downtime_ms,
             timeout_s,
             timeout_strategy,
@@ -826,6 +840,15 @@ impl VmSendMigrationData {
         if self.preserve_source && self.effective_memory_mode() != MigrationMode::MemFDs {
             return Err(VmSendMigrationConfigError::ValidationError(
                 "preserve_source option is only supported with memory_mode=memfds.".to_string(),
+            ));
+        }
+
+        // Memory FDs mean the destination is on this host and connects to the
+        // same vhost-user backends.
+        if self.keep_vhost_user_backends && self.effective_memory_mode() == MigrationMode::MemFDs {
+            return Err(VmSendMigrationConfigError::ValidationError(
+                "keep_vhost_user_backends option is not supported with memory_mode=memfds."
+                    .to_string(),
             ));
         }
 
@@ -2660,6 +2683,7 @@ mod tests {
                 destination_url: "tcp:192.168.1.1:8080".to_string(),
                 local: false,
                 preserve_source: false,
+                keep_vhost_user_backends: false,
                 downtime_ms: NonZeroU64::new(150).unwrap(),
                 timeout_s: VmSendMigrationData::default_timeout_s(),
                 timeout_strategy: Default::default(),
@@ -2682,6 +2706,7 @@ mod tests {
                 destination_url: "tcp:192.168.1.1:8080".to_string(),
                 local: false,
                 preserve_source: false,
+                keep_vhost_user_backends: false,
                 downtime_ms: NonZeroU64::new(150).unwrap(),
                 timeout_s: NonZeroU64::new(900).unwrap(),
                 timeout_strategy: TimeoutStrategy::Ignore,
@@ -2696,6 +2721,17 @@ mod tests {
             VmSendMigrationData::parse("destination_url=tcp:192.168.1.1:8080,memory_mode=postcopy")
                 .unwrap();
         assert_eq!(data.memory_mode, MigrationMode::Postcopy);
+
+        // keep_vhost_user_backends is accepted, except with memory FDs.
+        let data = VmSendMigrationData::parse(
+            "destination_url=unix:/tmp/sock,keep_vhost_user_backends=on",
+        )
+        .unwrap();
+        assert!(data.keep_vhost_user_backends);
+        VmSendMigrationData::parse(
+            "destination_url=unix:/tmp/sock,memory_mode=memfds,keep_vhost_user_backends=on",
+        )
+        .unwrap_err();
 
         // memory_mode=postcopy + local must be rejected.
         VmSendMigrationData::parse("destination_url=unix:/tmp/sock,local=on,memory_mode=postcopy")
