@@ -861,7 +861,17 @@ impl VhostUserCommon {
     {
         let snapshot = Snapshot::new_from_state(state)?;
 
-        if self.migration_started {
+        // A backend that transfers its state through DEVICE_STATE is restored
+        // into the destination's own backend, so the source keeps its
+        // connection until notify_completed_migration(). If the migration
+        // fails, resume() restarts the vrings from the bases saved in state().
+        // TODO: memory_mode=memfds (same host) may share the backend socket.
+        let keep_backend = self
+            .vu
+            .as_ref()
+            .is_some_and(|vu| vu.lock().unwrap().supports_device_state());
+
+        if self.migration_started && !keep_backend {
             // Precopy migration may enable dirty logging.
             if self.dirty_logging {
                 self.saved_dirty_log = Some(self.dirty_log()?);
