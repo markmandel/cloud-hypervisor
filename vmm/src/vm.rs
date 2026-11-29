@@ -3122,15 +3122,18 @@ impl Migratable for Vm {
         Ok(table)
     }
 
-    fn notify_started_migration(&mut self) -> result::Result<(), MigratableError> {
+    fn notify_started_migration(
+        &mut self,
+        keep_backends: bool,
+    ) -> result::Result<(), MigratableError> {
         self.memory_manager
             .lock()
             .unwrap()
-            .notify_started_migration()?;
+            .notify_started_migration(keep_backends)?;
         self.device_manager
             .lock()
             .unwrap()
-            .notify_started_migration()
+            .notify_started_migration(keep_backends)
     }
 
     fn notify_failed_migration(&mut self) -> result::Result<(), MigratableError> {

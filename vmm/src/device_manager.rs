@@ -6590,10 +6590,16 @@ impl Migratable for DeviceManager {
         Ok(table)
     }
 
-    fn notify_started_migration(&mut self) -> result::Result<(), MigratableError> {
+    fn notify_started_migration(
+        &mut self,
+        keep_backends: bool,
+    ) -> result::Result<(), MigratableError> {
         for (_, device_node) in self.device_tree.lock().unwrap().iter() {
             if let Some(migratable) = &device_node.migratable {
-                migratable.lock().unwrap().notify_started_migration()?;
+                migratable
+                    .lock()
+                    .unwrap()
+                    .notify_started_migration(keep_backends)?;
             }
         }
         Ok(())

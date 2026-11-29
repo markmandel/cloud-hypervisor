@@ -605,7 +605,7 @@ fn exercise_api_surface(net: &mut virtio_devices::Net, input: &mut FuzzCursor) {
 
     let _ = Snapshottable::id(net);
     let _ = Snapshottable::snapshot(net);
-    let _ = net.notify_started_migration();
+    let _ = net.notify_started_migration(false);
     let _ = Pausable::pause(net);
     let _ = Pausable::resume(net);
 }

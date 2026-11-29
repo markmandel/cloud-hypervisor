@@ -525,9 +525,12 @@ impl Migratable for Net {
         self.vu_common.dirty_log()
     }
 
-    fn notify_started_migration(&mut self) -> result::Result<(), MigratableError> {
+    fn notify_started_migration(
+        &mut self,
+        keep_backends: bool,
+    ) -> result::Result<(), MigratableError> {
         self.announce.invalidate();
-        self.vu_common.notify_started_migration()
+        self.vu_common.notify_started_migration(keep_backends)
     }
 
     fn notify_failed_migration(&mut self) -> result::Result<(), MigratableError> {

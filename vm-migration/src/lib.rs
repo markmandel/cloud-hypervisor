@@ -302,7 +302,15 @@ pub trait Migratable: Send + Pausable + Snapshottable + Transportable {
         Ok(MemoryRangeTable::default())
     }
 
-    fn notify_started_migration(&mut self) -> result::Result<(), MigratableError> {
+    /// Notify the component that a migration is starting.
+    ///
+    /// `keep_backends` is set when the destination brings its own device
+    /// backends, so the source can keep its own until the migration completes
+    /// and resume with them if it fails.
+    fn notify_started_migration(
+        &mut self,
+        _keep_backends: bool,
+    ) -> result::Result<(), MigratableError> {
         Ok(())
     }
 

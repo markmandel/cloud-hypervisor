@@ -926,7 +926,10 @@ impl VhostUserCommon {
         }
     }
 
-    pub fn notify_started_migration(&mut self) -> result::Result<(), MigratableError> {
+    pub fn notify_started_migration(
+        &mut self,
+        _keep_backends: bool,
+    ) -> result::Result<(), MigratableError> {
         self.migration_started = true;
         Ok(())
     }

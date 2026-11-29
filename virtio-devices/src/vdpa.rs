@@ -542,7 +542,10 @@ impl Snapshottable for Vdpa {
 impl Transportable for Vdpa {}
 
 impl Migratable for Vdpa {
-    fn notify_started_migration(&mut self) -> result::Result<(), MigratableError> {
+    fn notify_started_migration(
+        &mut self,
+        _keep_backends: bool,
+    ) -> result::Result<(), MigratableError> {
         if self.backend_features & (1 << VHOST_BACKEND_F_RESUME) == 0 {
             warn!(
                 "vDPA device {} isn't capable of being resumed after a failed migration",
